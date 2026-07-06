@@ -34,7 +34,7 @@ from telegram.constants import ParseMode
 # 📝 CONFIGURATION
 # ======================================================
 
-BOT_TOKEN = "8606175656:AAFb-L8ICUAi8uFni1losFm8eb_TzykuSgY"  # Your token
+BOT_TOKEN = "8606175656:AAGYVWmbm24dY7CKIquaJm0esFupHMwb4q0"  # Your token
 ADMIN_ID = 6258296048  # Your admin ID
 
 # ======================================================
@@ -338,6 +338,284 @@ async def refresh_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle refresh button"""
     query = update.callback_query
     await query.answer("🔄 Refreshing files...")
+    await show_files(update, context)
+
+# ======================================================
+# 👑 ADMIN COMMANDS
+# ======================================================
+
+async def add_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Add new file"""
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ **Unauthorized Access!**", parse_mode=ParseMode.MARKDOWN)
+        return
+    
+    try:
+        msg = update.message.text.replace("/add ", "")
+        text, link = msg.split("|")
+        text = text.strip()
+        link = link.strip()
+        
+        if not text or not link:
+            raise ValueError("Empty fields")
+        
+        if not link.startswith(("http://", "https://")):
+            link = "https://" + link
+        
+        data = Database.load_files()
+        
+        # Check duplicate
+        for item in data:
+            if item["text"].lower() == text.lower():
+                await update.message.reply_text(
+                    f"⚠️ **Duplicate File!**\n\nFile '{text}' already exists.",
+                    parse_mode=ParseMode.MARKDOWN
+                )
+                return
+        
+        data.append({
+            "text": text, 
+            "link": link, 
+            "added": datetime.now().strftime("%Y-%m-%d %H:%M")
+        })
+        Database.save_files(data)
+        
+        await update.message.reply_text(
+            f"✅ **File Added Successfully!**\n\n"
+            f"📄 **Name:** {text}\n"
+            f"🔗 **Link:** {link}\n"
+            f"📅 **Added:** {datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n"
+            f"📂 **Total Files:** {len(data)}",
+            parse_mode=ParseMode.MARKDOWN
+        )
+    except:
+        await update.message.reply_text(
+            "❌ **Invalid Format!**\n\n"
+            "📝 **Usage:**\n"
+            "`/add Button Name | Link`\n\n"
+            "📌 **Example:**\n"
+            "`/add GTA V | https://example.com/gta5`",
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+async def list_files(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """List all files for admin"""
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ **Unauthorized Access!**", parse_mode=ParseMode.MARKDOWN)
+        return
+    
+    files = Database.load_files()
+    if not files:
+        await update.message.reply_text("📂 **No files found in database.**", parse_mode=ParseMode.MARKDOWN)
+        return
+    
+    text = "📂 **FILE LIST**\n" + "═" * 30 + "\n\n"
+    for i, item in enumerate(files, 1):
+        text += f"**{i}.** {item['text']}\n"
+        text += f"🔗 {item['link']}\n"
+        if 'added' in item:
+            text += f"📅 {item['added']}\n"
+        text += "─" * 30 + "\n"
+    
+    await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=True)
+
+async def delete_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Delete a file"""
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ **Unauthorized Access!**", parse_mode=ParseMode.MARKDOWN)
+        return
+    
+    try:
+        if not context.args:
+            await update.message.reply_text(
+                "❌ **Missing file number!**\n\n"
+                "📝 **Usage:** `/delete number`\n"
+                "📌 **Example:** `/delete 1`\n\n"
+                "Use `/files` to see all files.",
+                parse_mode=ParseMode.MARKDOWN
+            )
+            return
+        
+        index = int(context.args[0]) - 1
+        data = Database.load_files()
+        
+        if index < 0 or index >= len(data):
+            await update.message.reply_text(
+                f"❌ **Invalid file number!**\n\n"
+                f"📊 **Total files:** {len(data)}\n"
+                f"📌 Use `/files` to see the list.",
+                parse_mode=ParseMode.MARKDOWN
+            )
+            return
+        
+        removed = data.pop(index)
+        Database.save_files(data)
+        
+        await update.message.reply_text(
+            f"🗑️ **File Deleted Successfully!**\n\n"
+            f"📄 **Name:** {removed['text']}\n"
+            f"🔗 **Link:** {removed['link']}\n\n"
+            f"📂 **Remaining Files:** {len(data)}",
+            parse_mode=ParseMode.MARKDOWN
+        )
+    except ValueError:
+        await update.message.reply_text(
+            "❌ **Invalid number!**\n\n"
+            "📝 **Usage:** `/delete number`\n"
+            "📌 **Example:** `/delete 1`",
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """View bot statistics"""
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ **Unauthorized Access!**", parse_mode=ParseMode.MARKDOWN)
+        return
+    
+    stats = Database.load_stats()
+    files = Database.load_files()
+    
+    text = f"""
+╔══════════════════════════════════════╗
+║     📊 BOT STATISTICS              ║
+╚══════════════════════════════════════╝
+
+👥 **Total Users:** {stats.get('users', 0)}
+✅ **Verified Users:** {stats.get('verified', 0)}
+📂 **Total Files:** {len(files)}
+📅 **Updated:** {datetime.now().strftime('%Y-%m-%d %H:%M')}
+
+═══════════════════════════════════════
+🟢 **Bot Status:** Active
+🤖 **Powered by:** @SGCheats
+"""
+    await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
+
+async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show admin panel"""
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ **Unauthorized Access!**", parse_mode=ParseMode.MARKDOWN)
+        return
+    
+    text = f"""
+╔══════════════════════════════════════╗
+║     👑 ADMIN CONTROL PANEL          ║
+╚══════════════════════════════════════╝
+
+📋 **Available Commands:**
+
+➕ `/add Button | Link`
+   ➜ Add new file
+
+📂 `/files`
+   ➜ View all files
+
+🗑 `/delete number`
+   ➜ Delete a file
+
+📊 `/stats`
+   ➜ View statistics
+
+🔄 `/reset`
+   ➜ Reset database
+
+═══════════════════════════════════════
+📌 **Example:**
+`/add GTA V | https://example.com`
+
+👑 **Admin ID:** `{ADMIN_ID}`
+"""
+    await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
+
+async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Reset database"""
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("⛔ **Unauthorized Access!**", parse_mode=ParseMode.MARKDOWN)
+        return
+    
+    # Create backup before reset
+    files = Database.load_files()
+    if files:
+        backup_file = f"backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        with open(backup_file, "w") as f:
+            json.dump(files, f, indent=4)
+        
+        Database.save_files([])
+        
+        await update.message.reply_text(
+            f"🔄 **Database Reset Successfully!**\n\n"
+            f"📦 **Backup saved:** `{backup_file}`\n"
+            f"🗑️ **Files removed:** {len(files)}\n"
+            f"📂 **Database is now empty.**",
+            parse_mode=ParseMode.MARKDOWN
+        )
+    else:
+        await update.message.reply_text(
+            "📂 **Database is already empty!**",
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+async def unknown(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle unknown commands"""
+    await update.message.reply_text(
+        "❓ **Unknown Command!**\n\n"
+        "📌 **Available Commands:**\n"
+        "`/start` - 🚀 Start the bot\n"
+        "`/admin` - 👑 Admin panel\n\n"
+        "Type `/admin` to see all admin commands.",
+        parse_mode=ParseMode.MARKDOWN
+    )
+
+# ======================================================
+# 🚀 MAIN APPLICATION
+# ======================================================
+
+def main():
+    """Start the bot"""
+    try:
+        app = ApplicationBuilder().token(BOT_TOKEN).build()
+        
+        # Add command handlers
+        app.add_handler(CommandHandler("start", start))
+        app.add_handler(CommandHandler("add", add_file))
+        app.add_handler(CommandHandler("files", list_files))
+        app.add_handler(CommandHandler("delete", delete_file))
+        app.add_handler(CommandHandler("stats", stats))
+        app.add_handler(CommandHandler("admin", admin))
+        app.add_handler(CommandHandler("reset", reset))
+        
+        # Add callback handlers
+        app.add_handler(CallbackQueryHandler(check_button, pattern="check_join"))
+        app.add_handler(CallbackQueryHandler(refresh_button, pattern="refresh"))
+        
+        # Add unknown command handler
+        app.add_handler(MessageHandler(filters.COMMAND, unknown))
+        
+        # Set bot commands
+        app.bot.set_my_commands([
+            BotCommand("start", "🚀 Start the bot"),
+            BotCommand("admin", "👑 Admin panel"),
+        ])
+        
+        print("\n" + "=" * 50)
+        print("🤖 BOT STARTED SUCCESSFULLY!")
+        print("=" * 50)
+        print(f"👑 Admin ID: {ADMIN_ID}")
+        print(f"📂 Files: {len(Database.load_files())}")
+        print(f"📢 Channels: {len(CHANNELS)}")
+        print("=" * 50)
+        print("\n✅ Bot is running... Press Ctrl+C to stop.")
+        print("=" * 50 + "\n")
+        
+        app.run_polling()
+        
+    except Exception as e:
+        print(f"\n❌ Error: {e}")
+        print("\n📌 Check your token and internet connection.")
+        print("📌 Make sure the bot is added to all private channels.")
+
+if __name__ == "__main__":
+    main())
     await show_files(update, context)
 
 # ======================================================
